@@ -2270,7 +2270,7 @@ class Proto(object):
     def write_int_array_map_field(ns, name, value):
         if value is not None:
             Proto.start_array(ns, name)
-            for v in values:
+            for v in value:
                 ns.start_array_field()
                 ns.integer_value(v)
                 ns.end_array_field()
@@ -2304,30 +2304,30 @@ class Proto(object):
     #
     @staticmethod
     def write_virtual_scan(ns, vs):
-        start_map(ns, VIRTUAL_SCAN)
+        Proto.start_map(ns, VIRTUAL_SCAN)
         Proto.write_int_map_field(ns, VIRTUAL_SCAN_SID, vs[VIRTUAL_SCAN_SID])
         Proto.write_int_map_field(ns, VIRTUAL_SCAN_PID, vs[VIRTUAL_SCAN_PID])
-        info_sent = vs['info_sent']
-        if not info_sent:
+        if not vs.get('info_sent', False):
+            Proto.write_int_map_field(ns, VIRTUAL_SCAN_CURRENT_INDEX_RANGE,
+                                      vs[VIRTUAL_SCAN_CURRENT_INDEX_RANGE])
             Proto.write_bin_map_field(ns, VIRTUAL_SCAN_PRIM_KEY,
-                                          vs[VIRTUAL_SCAN_PRIM_KEY])
+                                      vs[VIRTUAL_SCAN_PRIM_KEY])
             Proto.write_bin_map_field(ns, VIRTUAL_SCAN_SEC_KEY,
-                                          vs[VIRTUAL_SCAN_SEC_KEY])
+                                      vs[VIRTUAL_SCAN_SEC_KEY])
             Proto.write_bool_map_field(ns, VIRTUAL_SCAN_MOVE_AFTER,
-                                           vs[VIRTUAL_SCAN_MOVE_AFTER])
+                                       vs[VIRTUAL_SCAN_MOVE_AFTER])
             Proto.write_bin_map_field(ns, VIRTUAL_SCAN_JOIN_DESC_RESUME_KEY,
-                                          vs[VIRTUAL_SCAN_JOIN_DESC_RESUME_KEY])
-            Proto.write_int_array_map_field(ns,
-                                            VIRTUAL_SCAN_JOIN_PATH_TABLES,
+                                      vs[VIRTUAL_SCAN_JOIN_DESC_RESUME_KEY])
+            Proto.write_int_array_map_field(ns, VIRTUAL_SCAN_JOIN_PATH_TABLES,
                                             vs[VIRTUAL_SCAN_JOIN_PATH_TABLES])
             Proto.write_bin_map_field(ns, VIRTUAL_SCAN_JOIN_PATH_KEY,
-                                          vs[VIRTUAL_SCAN_JOIN_PATH_KEY])
+                                      vs[VIRTUAL_SCAN_JOIN_PATH_KEY])
             Proto.write_bin_map_field(ns, VIRTUAL_SCAN_JOIN_PATH_SEC_KEY,
-                                          vs[VIRTUAL_SCAN_JOIN_PATH_SEC_KEY])
+                                      vs[VIRTUAL_SCAN_JOIN_PATH_SEC_KEY])
             Proto.write_bool_map_field(ns, VIRTUAL_SCAN_JOIN_PATH_MATCHED,
-                                           vs[VIRTUAL_SCAN_JOIN_PATH_MATCHED])
+                                       vs[VIRTUAL_SCAN_JOIN_PATH_MATCHED])
 
-        end_map(ns, VIRTUAL_SCAN)
+        Proto.end_map(ns, VIRTUAL_SCAN)
 
 
     #
@@ -2710,12 +2710,12 @@ class Proto(object):
                 Nson.read_type(bis, SerdeUtil.FIELD_VALUE_TYPE.ARRAY)
                 SerdeUtil.read_full_int(bis) # array size in bytes
                 # divide by 2 because each trace is 2 strings
-                num_traces = SerdeUtil.read_full_int(bis) / 2
+                num_traces = SerdeUtil.read_full_int(bis) // 2
                 query_traces = dict()
-                for i in range(num_traces):
-                    name = Nson.read_string(bis)
+                for _ in range(num_traces):
+                    trace_name = Nson.read_string(bis)
                     trace = Nson.read_string(bis)
-                    query_traces[name] = trace
+                    query_traces[trace_name] = trace
             else:
                 walker.skip()
 
@@ -2763,6 +2763,7 @@ class Proto(object):
         vs = dict()
         vs[VIRTUAL_SCAN_SID] = -1
         vs[VIRTUAL_SCAN_PID] = -1
+        vs[VIRTUAL_SCAN_CURRENT_INDEX_RANGE] = 0
         vs[VIRTUAL_SCAN_PRIM_KEY] = None
         vs[VIRTUAL_SCAN_SEC_KEY] = None
         vs[VIRTUAL_SCAN_MOVE_AFTER] = True
@@ -2778,23 +2779,25 @@ class Proto(object):
             name = walker.get_current_name()
             if name == VIRTUAL_SCAN_SID:
                 vs[VIRTUAL_SCAN_SID] = Nson.read_int(bis)
-            if name == VIRTUAL_SCAN_PID:
+            elif name == VIRTUAL_SCAN_PID:
                 vs[VIRTUAL_SCAN_PID] = Nson.read_int(bis)
-            if name == VIRTUAL_SCAN_PRIM_KEY:
+            elif name == VIRTUAL_SCAN_CURRENT_INDEX_RANGE:
+                vs[VIRTUAL_SCAN_CURRENT_INDEX_RANGE] = Nson.read_int(bis)
+            elif name == VIRTUAL_SCAN_PRIM_KEY:
                 vs[VIRTUAL_SCAN_PRIM_KEY] = Nson.read_binary(bis)
-            if name == VIRTUAL_SCAN_SEC_KEY:
+            elif name == VIRTUAL_SCAN_SEC_KEY:
                 vs[VIRTUAL_SCAN_SEC_KEY] = Nson.read_binary(bis)
-            if name == VIRTUAL_SCAN_MOVE_AFTER:
+            elif name == VIRTUAL_SCAN_MOVE_AFTER:
                 vs[VIRTUAL_SCAN_MOVE_AFTER] = Nson.read_boolean(bis)
-            if name == VIRTUAL_SCAN_JOIN_DESC_RESUME_KEY:
+            elif name == VIRTUAL_SCAN_JOIN_DESC_RESUME_KEY:
                 vs[VIRTUAL_SCAN_JOIN_DESC_RESUME_KEY] = Nson.read_binary(bis)
-            if name == VIRTUAL_SCAN_JOIN_PATH_KEY:
+            elif name == VIRTUAL_SCAN_JOIN_PATH_TABLES:
+                vs[VIRTUAL_SCAN_JOIN_PATH_TABLES] = Proto.read_nson_int_array(bis)
+            elif name == VIRTUAL_SCAN_JOIN_PATH_KEY:
                 vs[VIRTUAL_SCAN_JOIN_PATH_KEY] = Nson.read_binary(bis)
-            if name == VIRTUAL_SCAN_JOIN_PATH_SEC_KEY:
+            elif name == VIRTUAL_SCAN_JOIN_PATH_SEC_KEY:
                 vs[VIRTUAL_SCAN_JOIN_PATH_SEC_KEY] = Nson.read_binary(bis)
-            if name == VIRTUAL_SCAN_JOIN_PATH_TABLES:
-                vs[VIRTUAL_SCAN_JOIN_PATH_TABLES] = Nson.read_nson_int_array(bis)
-            if name == VIRTUAL_SCAN_JOIN_PATH_MATCHED:
+            elif name == VIRTUAL_SCAN_JOIN_PATH_MATCHED:
                 vs[VIRTUAL_SCAN_JOIN_PATH_MATCHED] = Nson.read_boolean(bis)
             else:
                 walker.skip()

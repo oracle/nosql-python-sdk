@@ -4,7 +4,6 @@
 # Licensed under the Universal Permissive License v 1.0 as shown at
 #  https://oss.oracle.com/licenses/upl/
 #
-from abc import abstractmethod
 from datetime import datetime
 from decimal import Context, ROUND_HALF_EVEN
 from json import loads
@@ -14,8 +13,7 @@ from dateutil import tz
 
 from .common import (
     CheckValue, Consistency, Durability, FieldRange, PreparedStatement,
-    PutOption, ReplicaStats, State, SystemState, TableLimits, TableUsage,
-    TimeToLive, Version, deprecated)
+    PutOption, State, SystemState, TableLimits, TimeToLive, Version, deprecated)
 from .exception import (
     IllegalArgumentException, RequestTimeoutException)
 from .http import RateLimiter
@@ -433,7 +431,7 @@ class Request(object):
 
     def set_topo_seq_num(self, num):
         if self._topo_seq_num < 0:
-            self._topo_seq_num = num;
+            self._topo_seq_num = num
         return self
 
     def get_topo_seq_num(self):
@@ -1726,7 +1724,7 @@ class MultiDeleteRequest(Request):
         """
         if durability is None:
             self._durability = None
-            return
+            return self
         if not isinstance(durability, Durability):
             raise IllegalArgumentException('set_durability requires an ' +
                                            'instance of Durability as parameter.')
@@ -2645,7 +2643,7 @@ class QueryRequest(Request):
         return self
 
     def get_virtual_scan(self):
-        self._virtual_scan
+        return self._virtual_scan
 
     def get_table_name(self):
         if self._prepared_statement is None:
@@ -4399,7 +4397,6 @@ class AddReplicaRequest(Request):
     @staticmethod
     def create_serializer(serial_version):
         return borneo.nson.AddReplicaRequestSerializer()
-        pass
 
 class DropReplicaRequest(Request):
     """
@@ -4540,7 +4537,6 @@ class DropReplicaRequest(Request):
     @staticmethod
     def create_serializer(serial_version):
         return borneo.nson.DropReplicaRequestSerializer()
-        pass
 
 class ReplicaStatsRequest(Request):
     """
@@ -4625,7 +4621,7 @@ class ReplicaStatsRequest(Request):
     def set_start_time_str(self, start_time):
         """
         Sets the start time to use for the request from an ISO 8601 formatted
-        string. If timzone is not specified UTC is used.
+        string. If timezone is not specified UTC is used.
 
         :param start_time the start_time
         :type start_time: str
@@ -4745,7 +4741,6 @@ class ReplicaStatsRequest(Request):
     @staticmethod
     def create_serializer(serial_version):
         return borneo.nson.ReplicaStatsRequestSerializer()
-        pass
 
 class Result(object):
     """

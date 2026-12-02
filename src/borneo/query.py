@@ -1729,14 +1729,15 @@ class ReceiveIter(PlanIter):
 
         for vs in scanner.get_virtual_scans():
             vsid = state.base_VSID
-            ++state.base_VSID
+            state.base_VSID += 1
             new_scanner = ReceiveIter.RemoteScanner(
                     self, rcb, state, True, vsid, vs)
             ReceiveIter.add_scanner(state.sorted_scanners, new_scanner)
             if rcb.get_trace_level() >= 1:
-                rcb.trace('ReceiveIter: added scanner for virtual scan:\n' + vs)
+                rcb.trace('ReceiveIter: added scanner for virtual scan:\n' +
+                          str(vs))
 
-        scanner._virtual_scans = None
+        scanner.virtual_scans = None
 
     def _init_partition_sort(self, rcb, state):
         """
@@ -2051,7 +2052,7 @@ class ReceiveIter(PlanIter):
                 req.set_limit(int(num_results))
             if self.rcb.get_trace_level() >= 1:
                 self.rcb.trace('RemoteScanner : executing remote batch. ' +
-                               orig_request.get_batch_counter() +
+                               str(orig_request.get_batch_counter()) +
                                ', spid = ' + str(self.shard_or_part_id))
                 if self.virtual_scan is not None:
                     self.rcb.trace(

@@ -281,7 +281,7 @@ class Client(object):
                                             content, timeout_ms,
                                             self._stats_control)
         self._set_topology_info(res.get_topology_info())
-        if res is QueryResult and request.is_query_request():
+        if isinstance(res, QueryResult) and request.is_query_request():
             request.set_query_traces(res.get_query_traces())
         return res
 
