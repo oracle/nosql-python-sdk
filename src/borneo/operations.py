@@ -4760,6 +4760,7 @@ class Result(object):
         self._write_kb = 0
         self._write_units = 0
         self._topology_info = None
+        self._store_topologies = None
         self._server_serial_version = 0
 
     def get_rate_limit_delayed_ms(self):
@@ -4789,6 +4790,9 @@ class Result(object):
 
     def get_topology_info(self):
         return self._topology_info
+
+    def get_store_topologies(self):
+        return self._store_topologies
 
     def get_write_units(self):
         # Internal use only.
@@ -4825,6 +4829,9 @@ class Result(object):
 
     def set_topology_info_object(self, info):
         self._topology_info = info
+
+    def set_store_topologies(self, store_topologies):
+        self._store_topologies = store_topologies
 
     def set_write_kb(self, write_kb):
         self._write_kb = write_kb

@@ -3245,9 +3245,24 @@ class SortSpec(object):
 
 class TopologyInfo(object):
 
-    def __init__(self, seq_num, shard_ids):
+    def __init__(self, seq_num, shard_ids, store_name=None):
+        if store_name is not None:
+            if not store_name.strip():
+                raise IllegalArgumentException(
+                    'TopologyInfo store_name must not be empty string')
+            if seq_num < 0:
+                raise IllegalArgumentException(
+                    'TopologyInfo seq_num must not be negative')
+            if shard_ids is None or len(shard_ids) == 0:
+                raise IllegalArgumentException(
+                    'TopologyInfo shard_ids must not be null or empty')
+
+        self._store_name = store_name
         self._seq_num = seq_num
         self._shard_ids = shard_ids
+
+    def get_store_name(self):
+        return self._store_name
 
     def get_seq_num(self):
         return self._seq_num

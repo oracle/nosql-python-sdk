@@ -887,7 +887,9 @@ class GetRequestSerializer(RequestSerializer):
             elif name == ROW:
                 Proto.read_row(bis, result)
             elif name == TOPOLOGY_INFO:
-                Proto.read_topology_info(bis, result);
+                Proto.read_topology_info(bis, result)
+            elif name == STORE_TOPOLOGY_INFO:
+                Proto.read_store_topology_info(bis, result)
             else:
                 walker.skip()
 
@@ -970,7 +972,9 @@ class PutRequestSerializer(RequestSerializer):
             elif name == GENERATED:
                 result.set_generated_value(Proto.nson_to_value(bis))
             elif name == TOPOLOGY_INFO:
-                Proto.read_topology_info(bis, result);
+                Proto.read_topology_info(bis, result)
+            elif name == STORE_TOPOLOGY_INFO:
+                Proto.read_store_topology_info(bis, result)
             else:
                 walker.skip()
 
@@ -1061,7 +1065,9 @@ class DeleteRequestSerializer(RequestSerializer):
             elif name == RETURN_INFO:
                 Proto.read_return_info(bis, result)
             elif name == TOPOLOGY_INFO:
-                Proto.read_topology_info(bis, result);
+                Proto.read_topology_info(bis, result)
+            elif name == STORE_TOPOLOGY_INFO:
+                Proto.read_store_topology_info(bis, result)
             else:
                 walker.skip()
 
@@ -1563,7 +1569,9 @@ class MultiDeleteRequestSerializer(RequestSerializer):
             elif name == CONTINUATION_KEY:
                 result.set_continuation_key(Nson.read_binary(bis))
             elif name == TOPOLOGY_INFO:
-                Proto.read_topology_info(bis, result);
+                Proto.read_topology_info(bis, result)
+            elif name == STORE_TOPOLOGY_INFO:
+                Proto.read_store_topology_info(bis, result)
             else:
                 walker.skip()
 
@@ -1707,7 +1715,9 @@ class WriteMultipleRequestSerializer(RequestSerializer):
                     else:
                         fwalker.skip()
             elif name == TOPOLOGY_INFO:
-                Proto.read_topology_info(bis, result);
+                Proto.read_topology_info(bis, result)
+            elif name == STORE_TOPOLOGY_INFO:
+                Proto.read_store_topology_info(bis, result)
             else:
                 walker.skip()
         return result
@@ -2124,7 +2134,7 @@ class ReplicaStatsRequestSerializer(RequestSerializer):
                     else:
                         swalker.skip()
 
-                records.append(stats);
+                records.append(stats)
             records_map[replica_name] = records
         result.set_stats_records(records_map)
 
@@ -2133,6 +2143,9 @@ class Proto(object):
     #
     # Common methods for serializers
     #
+
+    # Maximum number of stores
+    MAX_STORES = 10_000
 
     #
     # Serialization/write methods first
@@ -2692,7 +2705,10 @@ class Proto(object):
                     query_result.set_reached_limit(Nson.read_boolean(bis))
             elif name == TOPOLOGY_INFO:
                 Proto.read_topology_info(bis,
-                  query_result if query_result is not None else prepare_result);
+                    query_result if query_result is not None else prepare_result)
+            elif name == STORE_TOPOLOGY_INFO:
+                Proto.read_store_topology_info(bis,
+                    query_result if query_result is not None else prepare_result)
             # QUERY_V3 and earlier return topo differently
             elif name == PROXY_TOPO_SEQNUM:
                 proxy_topo_seqnum = Nson.read_int(bis)
@@ -2875,6 +2891,69 @@ class Proto(object):
                 walker.skip()
         if proxy_topo_seqnum >= 0:
             result.set_topology_info(proxy_topo_seqnum, shard_ids)
+
+    #
+    # STORE_TOPOLOGY_INFO : [
+    #   {
+    #     STORE_ID : string,
+    #     PROXY_TOPO_SEQNUM : int,
+    #     SHARD_IDS : [int, ...]
+    #   },
+    #   ...
+    # ]
+    #
+    @staticmethod
+    def read_store_topology_info(bis, result):
+        Nson.read_type(bis, SerdeUtil.FIELD_VALUE_TYPE.ARRAY)
+        SerdeUtil.read_full_int(bis) # array size in bytes
+        num_topos = SerdeUtil.read_full_int(bis)
+        if num_topos < 0 or num_topos > Proto.MAX_STORES:
+            raise IllegalArgumentException(
+                'Invalid number of topology entries: ' + str(num_topos))
+
+        store_topologies = []
+        for _ in range(num_topos):
+            store_topologies.append(Proto._read_store_topology_entry(bis))
+        result.set_store_topologies(store_topologies)
+
+    #
+    # {
+    #   STORE_ID : string,
+    #   PROXY_TOPO_SEQNUM : int,
+    #   SHARD_IDS : [int, ...]
+    # }
+    #
+    @staticmethod
+    def _read_store_topology_entry(bis):
+        store_name = None
+        proxy_topo_seqnum = -1
+        shard_ids = None
+
+        walker = MapWalker(bis)
+        while walker.has_next():
+            walker.next()
+            name = walker.get_current_name()
+            if name == STORE_ID:
+                store_name = Nson.read_string(bis)
+            elif name == PROXY_TOPO_SEQNUM:
+                proxy_topo_seqnum = Nson.read_int(bis)
+            elif name == SHARD_IDS:
+                shard_ids = Proto.read_nson_int_array(bis)
+            else:
+                walker.skip()
+
+        if store_name is None:
+            raise IllegalArgumentException(
+                'Per-store topology entry is missing store ID')
+        if proxy_topo_seqnum < 0:
+            raise IllegalArgumentException(
+                'Per-store topology entry has invalid TOPO_SEQNUM: ' +
+                str(proxy_topo_seqnum))
+        if shard_ids is None:
+            raise IllegalArgumentException(
+                'Per-store topology entry is missing shard IDs')
+
+        return TopologyInfo(proxy_topo_seqnum, shard_ids, store_name=store_name)
 
     #
     # Handle success/failure in a response. Success is a 0 error code.
