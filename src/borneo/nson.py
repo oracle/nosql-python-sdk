@@ -1648,7 +1648,6 @@ class MultiDeleteRequestSerializer(RequestSerializer):
 class WriteMultipleRequestSerializer(RequestSerializer):
 
     def serialize(self, request, bos, serial_version):
-
         ns = NsonSerializer(bos)
         ns.start_map()  # top-level object
 
@@ -1660,6 +1659,8 @@ class WriteMultipleRequestSerializer(RequestSerializer):
             Proto.write_string_map_field(ns, TABLE_NAME,
                                          request.get_table_name())
         Proto.write_int_map_field(ns, OP_CODE, SerdeUtil.OP_CODE.WRITE_MULTIPLE)
+        Proto.write_int_map_field(ns, TOPO_SEQ_NUM, request.get_topo_seq_num())
+        Proto.write_store_topo_seq_nums(ns, request.get_store_topo_seq_nums())
         Proto.write_int_map_field(ns, TIMEOUT, request.get_timeout())
         Proto.end_map(ns, HEADER)
 
@@ -1843,12 +1844,13 @@ class PrepareRequestSerializer(RequestSerializer):
 #       IS_SIMPLE_QUERY: <bool>
 #       PREPARED_QUERY: <string -- orig query>
 #       bind variables
-#     else
+#       STORE_ID: <string>
+#     else:
 #       STATEMENT: <string>
 #     CONTINUATION_KEY: <binary>
 #     math context
 #     SHARD_ID: <int>
-#     TOPO_SEQ_NUM: <int>
+#     VIRTUAL_SCAN: <optional map>
 #   }
 # }
 #
@@ -1858,7 +1860,6 @@ class PrepareRequestSerializer(RequestSerializer):
 class QueryRequestSerializer(RequestSerializer):
 
     def serialize(self, request, bos, serial_version):
-
         ns = NsonSerializer(bos)
         ns.start_map()  # top-level object
 
@@ -1891,6 +1892,8 @@ class QueryRequestSerializer(RequestSerializer):
                 ns, PREPARED_QUERY, request.get_prepared_statement().get_statement())
             self._write_bind_variables(
                 ns, request.get_prepared_statement().get_variables())
+            Proto.write_string_map_field(
+                ns, STORE_ID, request.get_prepared_statement().get_store_name())
         else:
             Proto.write_string_map_field(ns, STATEMENT, request.get_statement())
 
@@ -2147,6 +2150,9 @@ class Proto(object):
     # Maximum number of stores
     MAX_STORES = 10_000
 
+    # Maximum number of query branches
+    MAX_QUERY_BRANCHES = 10_000
+
     #
     # Serialization/write methods first
     #
@@ -2159,7 +2165,34 @@ class Proto(object):
                                          request.get_table_name())
         Proto.write_int_map_field(ns, OP_CODE, op)
         Proto.write_int_map_field(ns, TOPO_SEQ_NUM, request.get_topo_seq_num())
+        Proto.write_store_topo_seq_nums(ns, request.get_store_topo_seq_nums())
         Proto.write_int_map_field(ns, TIMEOUT, request.get_timeout())
+
+    #
+    # STORE_TOPO_SEQ_NUMS : [
+    #   {
+    #     STORE_ID : string,
+    #     TOPO_SEQ_NUM : int
+    #   },
+    #   ...
+    # ]
+    #
+    @staticmethod
+    def write_store_topo_seq_nums(ns, topo_seq_nums):
+        # None leaves STORE_TOPO_SEQ_NUMS absent, while even an empty value
+        # advertises per-store topology support to the proxy.
+        if topo_seq_nums is None:
+            return
+
+        Proto.start_array(ns, STORE_TOPO_SEQ_NUMS)
+        for store_name, seq_num in topo_seq_nums.items():
+            ns.start_array_field()
+            ns.start_map()
+            Proto.write_string_map_field(ns, STORE_ID, store_name)
+            Proto.write_int_map_field(ns, TOPO_SEQ_NUM, seq_num)
+            ns.end_map()
+            ns.end_array_field()
+        Proto.end_array(ns, STORE_TOPO_SEQ_NUMS)
 
     @staticmethod
     def write_consistency(ns, consistency):
@@ -2660,6 +2693,7 @@ class Proto(object):
         proxy_topo_seqnum = -1 # V3 and earlier
         shard_ids = None # V3 and earlier
         proxy_prepared_query = None
+        branch_stores = None
         cont_key = None
         virtual_scans = None # array of dict
         query_traces = None  # dict
@@ -2677,6 +2711,8 @@ class Proto(object):
                     Proto.read_consumed_capacity(bis, prepare_result)
             elif name == PREPARED_QUERY:
                 proxy_prepared_query = Nson.read_binary(bis)
+            elif name == QUERY_BRANCH_STORES:
+                branch_stores = Proto.read_query_branch_stores(bis)
             elif name == DRIVER_QUERY_PLAN:
                 dpi = DriverPlanInfo()
                 dpi.read_plan(Nson.read_binary(bis))
@@ -2740,6 +2776,17 @@ class Proto(object):
         if res.get_topology_info() is None and proxy_topo_seqnum >= 0:
             res.set_topology_info(proxy_topo_seqnum, shard_ids)
 
+        # QUERY_V4 only allows one query branch
+        store_name = None
+        if branch_stores is not None:
+            num_stores = len(branch_stores)
+            if num_stores != 1:
+                raise IllegalArgumentException(
+                    'Invalid prepared query: ' +
+                    'invalid QUERY_BRANCH_STORES count: ' +
+                    str(num_stores))
+            store_name = branch_stores[0]
+
         # ensure that the continuation key is cleared if not returned,
         # meaning the query is done
         if query_result is not None:
@@ -2762,6 +2809,7 @@ class Proto(object):
             None if dpi is None else dpi.get_num_iters(),
             None if dpi is None else dpi.get_num_regs(),
             None if dpi is None else dpi.get_vars(),
+            store_name,
             namespace,
             table_name,
             operation)
@@ -2773,6 +2821,28 @@ class Proto(object):
                 driver = QueryDriver(query_request)
                 driver.set_prep_cost(query_result.get_read_kb())
                 query_result.set_computed(False)
+
+    #
+    # QUERY_BRANCH_STORES : [string, ...]
+    #
+    @staticmethod
+    def read_query_branch_stores(bis):
+        Nson.read_type(bis, SerdeUtil.FIELD_VALUE_TYPE.ARRAY)
+        SerdeUtil.read_full_int(bis) # array size in bytes
+        num_branches = SerdeUtil.read_full_int(bis)
+        if num_branches < 0 or num_branches > Proto.MAX_QUERY_BRANCHES:
+            raise IllegalArgumentException(
+                'Invalid prepared query: invalid QUERY_BRANCH_STORES count: ' +
+                str(num_branches))
+
+        branch_stores = []
+        for _ in range(num_branches):
+            store_name = Nson.read_string(bis)
+            if store_name is None or not store_name.strip():
+                raise IllegalArgumentException(
+                    'Invalid prepared query: empty branch STORE_ID')
+            branch_stores.append(store_name)
+        return branch_stores
 
     @staticmethod
     def read_virtual_scan(bis):

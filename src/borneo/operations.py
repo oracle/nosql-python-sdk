@@ -57,6 +57,7 @@ class Request(object):
         self._rate_limit_delayed_ms = 0
         self._namespace = None
         self._topo_seq_num = -1
+        self._store_topo_seq_nums = None
 
     def add_retry_delay_ms(self, millis):
         """
@@ -436,6 +437,14 @@ class Request(object):
 
     def get_topo_seq_num(self):
         return self._topo_seq_num
+
+    def set_store_topo_seq_nums(self, topo_seq_nums):
+        if self._store_topo_seq_nums is None:
+            self._store_topo_seq_nums = topo_seq_nums
+        return self
+
+    def get_store_topo_seq_nums(self):
+        return self._store_topo_seq_nums
 
     def get_last_write_metadata(self):
         """
@@ -2585,6 +2594,7 @@ class QueryRequest(Request):
         internal_req._batch_counter = self._batch_counter
         internal_req._driver_query_trace = self._driver_query_trace
         internal_req._topo_seq_num = self._topo_seq_num
+        internal_req._store_topo_seq_nums = self._store_topo_seq_nums
         internal_req._in_test_mode = self._in_test_mode
         return internal_req
 

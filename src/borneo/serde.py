@@ -567,7 +567,7 @@ class PrepareRequestSerializer(RequestSerializer):
         prep = PreparedStatement(
             sql_text, query_plan, None, proxy_statement,
             driver_plan, num_iterators, num_registers, external_vars,
-            namespace, table_name, operation)
+            None, namespace, table_name, operation)
         # NOTE: topo info is no longer in the PreparedStatement, it's in
         # the result
         prep_result.set_topology_info_object(topology_info)
