@@ -2568,6 +2568,11 @@ class QueryRequest(Request):
     def __str__(self):
         return 'QueryRequest'
 
+    def set_execution_topology(self, topo_seq_num, store_topo_seq_nums):
+        # Replace the initial request's topology with the execution snapshot.
+        self._topo_seq_num = topo_seq_num
+        self._store_topo_seq_nums = store_topo_seq_nums
+
     def copy_internal(self):
         # Creates an internal QueryRequest out of the application-provided
         # request.
@@ -2576,6 +2581,9 @@ class QueryRequest(Request):
         internal_req.set_table_name(self.get_table_name())
         # avoid check on timeout value
         internal_req._timeout_ms = self._timeout_ms
+        # Charge shard responses to the parent query's limiters.
+        internal_req._read_rate_limiter = self._read_rate_limiter
+        internal_req._write_rate_limiter = self._write_rate_limiter
         internal_req.set_trace_level(self._trace_level)
         internal_req.set_limit(self._limit)
         internal_req.set_max_read_kb(self._max_read_kb)
@@ -4787,7 +4795,7 @@ class Result(object):
 
     def get_read_units(self):
         # Internal use only.
-        return self._read_units
+        return self._get_read_units()
 
     def get_retry_stats(self):
         """
@@ -4806,7 +4814,7 @@ class Result(object):
 
     def get_write_units(self):
         # Internal use only.
-        return self._write_kb
+        return self._get_write_units()
 
     def set_rate_limit_delayed_ms(self, delay_ms):
         """
@@ -4855,7 +4863,13 @@ class Result(object):
     def _get_read_kb(self):
         return self._read_kb
 
+    def _get_read_units(self):
+        return self._read_units
+
     def _get_write_kb(self):
+        return self._write_kb
+
+    def _get_write_units(self):
         return self._write_kb
 
     def _get_server_serial_version(self):
@@ -5832,18 +5846,6 @@ class QueryResult(Result):
         driver = self._request.get_driver()
         driver.compute(self)
         self._is_computed = True
-        # If the original request specified rate limiting, apply the used
-        # read/write units to the limiter(s) here.
-        if self._request is not None:
-            read_limiter = self._request.get_read_rate_limiter()
-            if read_limiter is not None:
-                print(self.get_read_units())
-                read_limiter.consume_units_unconditionally(
-                    self.get_read_units())
-            write_limiter = self._request.get_write_rate_limiter()
-            if write_limiter is not None:
-                write_limiter.consume_units_unconditionally(
-                    self.get_write_units())
 
 
 class QueryIterableResult(Result):

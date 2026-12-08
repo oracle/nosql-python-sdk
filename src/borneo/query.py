@@ -2958,7 +2958,10 @@ class QueryDriver(object):
         self._error = None
 
     def close(self):
-        self._request.get_prepared_statement().driver_plan().close(self._rcb)
+        # A query can be closed before its RCB is created, e.g. when a deferred
+        # query is canceled before execution
+        if self._rcb is not None:
+            self._request.get_prepared_statement().driver_plan().close(self._rcb)
         if self._results is not None:
             del self._results[:]
             self._results = None
@@ -3116,9 +3119,36 @@ class RuntimeControlBlock(object):
         self._read_units = 0
         self._write_kb = 0
         self._memory_consumption = 0
-        self._base_topo = driver.get_client().get_topology()
+        self._base_topo = self._initialize_base_topology()
         self._math_context = driver.get_request().get_math_context()
         setcontext(self._math_context)
+
+    def _initialize_base_topology(self):
+        request = self.get_request()
+        store_name = request.get_prepared_statement().get_store_name()
+        legacy_topo, store_topologies = self.get_client().get_topology_snapshot()
+        topo = (legacy_topo if store_name is None else
+                store_topologies.get(store_name))
+        if topo is None:
+            if store_name is None:
+                raise IllegalStateException(
+                    'Missing legacy topology for prepared query. ' +
+                    'Prepare the query again.')
+            raise IllegalStateException(
+                'Missing topology for prepared query store ' + store_name +
+                '. Prepare the query again.')
+
+        # The prepare response may have refreshed the client cache, in which
+        # case the prepared statement above is using the newly cached store
+        # topologies as well. Update this request to match.
+        store_topo_seq_nums = {
+            name: store_topo.get_seq_num()
+            for name, store_topo in store_topologies.items()
+        }
+        request.set_execution_topology(
+            -1 if legacy_topo is None else legacy_topo.get_seq_num(),
+            store_topo_seq_nums)
+        return topo
 
     def dec_memory_consumption(self, v):
         self._memory_consumption -= v

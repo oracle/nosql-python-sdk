@@ -102,6 +102,7 @@ class Client(object):
             self._check_and_set_proxy(self._sess)
         self.query_version = QueryDriver.QUERY_VERSION
         self._topology_info = None
+        self._store_topologies = {}
         self.serial_version = config.get_serial_version()
         # StoreAccessTokenProvider means onprem
         self._is_cloud = not isinstance(self._auth_provider, StoreAccessTokenProvider)
@@ -236,8 +237,14 @@ class Client(object):
             request.incr_batch_counter()
 
         timeout_ms = request.get_timeout()
-        if request is QueryRequest or request.is_query_request():
-            request.set_topo_seq_num(self.get_topo_seq_num())
+        if not isinstance(request, QueryRequest) or request.is_query_request():
+            legacy_topo, store_topologies = self.get_topology_snapshot()
+            request.set_topo_seq_num(
+                -1 if legacy_topo is None else legacy_topo.get_seq_num())
+            request.set_store_topo_seq_nums({
+                name: topo.get_seq_num()
+                for name, topo in store_topologies.items()
+            })
         headers = {'Host': self._url.hostname,
                    'Content-Type': 'application/octet-stream',
                    'Connection': 'keep-alive',
@@ -280,17 +287,28 @@ class Client(object):
         res = request_utils.do_post_request(self._request_uri, headers,
                                             content, timeout_ms,
                                             self._stats_control)
-        self._set_topology_info(res.get_topology_info())
+        self.update_cached_topology(res)
         if isinstance(res, QueryResult) and request.is_query_request():
             request.set_query_traces(res.get_query_traces())
         return res
 
     @synchronized
-    def _set_topology_info(self, topo):
-        if topo is None:
+    def update_cached_topology(self, result):
+        store_topologies = result.get_store_topologies()
+        if store_topologies is None:
+            topo = result.get_topology_info()
+            if topo is None:
+                return
+            if self.get_topo_seq_num() < topo.get_seq_num():
+                self._topology_info = topo
             return
-        if self.get_topo_seq_num() < topo.get_seq_num():
-            self._topology_info = topo
+
+        for topo in store_topologies:
+            store_name = topo.get_store_name()
+            cached_topo = self._store_topologies.get(store_name)
+            if (cached_topo is None or
+                    cached_topo.get_seq_num() < topo.get_seq_num()):
+                self._store_topologies[store_name] = topo
 
     def get_topo_seq_num(self):
         return -1 if self._topology_info is None else \
@@ -298,6 +316,10 @@ class Client(object):
 
     def get_topology(self):
         return self._topology_info
+
+    @synchronized
+    def get_topology_snapshot(self):
+        return self.get_topology(), self._store_topologies.copy()
 
     # set the session cookie if in return headers (see RequestUtils in http.py)
     @synchronized
@@ -381,6 +403,9 @@ class Client(object):
             self._threadpool.shutdown()
         if self._stats_control is not None:
             self._stats_control.shutdown()
+        with self.lock:
+            self._topology_info = None
+            self._store_topologies.clear()
 
     def update_rate_limiters(self, table_name, limits):
         """
