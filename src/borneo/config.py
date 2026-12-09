@@ -277,6 +277,7 @@ class Region(object):
     OC50_EP_BASE = 'https://nosql.{0}.oci.opencanvas.jp'
     OC51_EP_BASE = 'https://nosql.{0}.oci.oraclecloud51.com'
     OC52_EP_BASE = 'https://nosql.{0}.oci.oraclecloud52.com'
+    OC53_EP_BASE = 'https://nosql.{0}.oci.oraclecloud53.com'
     OC54_EP_BASE = 'https://nosql.{0}.oci.portalclarocco.com.br'
     OC55_EP_BASE = 'https://nosql.{0}.oci.svcl.jp'
     OC57_EP_BASE = 'https://nosql.{0}.oci.eonecloud.com'
@@ -384,6 +385,8 @@ class Region(object):
             return str.format(Region.OC51_EP_BASE, self._region_id)
         if self._is_oc52_region():
             return str.format(Region.OC52_EP_BASE, self._region_id)
+        if self._is_oc53_region():
+            return str.format(Region.OC53_EP_BASE, self._region_id)
         if self._is_oc54_region():
             return str.format(Region.OC54_EP_BASE, self._region_id)
         if self._is_oc55_region():
@@ -582,6 +585,10 @@ class Region(object):
         # Internal use only
         return Regions.OC52_REGIONS.get(self._region_id) is not None
 
+    def _is_oc53_region(self):
+        # Internal use only
+        return Regions.OC53_REGIONS.get(self._region_id) is not None
+
     def _is_oc54_region(self):
         # Internal use only
         return Regions.OC54_REGIONS.get(self._region_id) is not None
@@ -664,6 +671,8 @@ class Regions(object):
 
     AF_NAIROBI_1 = Region('af-nairobi-1')
 
+    AF_SETTAT_1 = Region('af-settat-1')
+
     AP_BATAM_1 = Region('ap-batam-1')
 
     AP_CHENNAI_1 = Region('ap-chennai-1')
@@ -674,6 +683,8 @@ class Regions(object):
 
     AP_HYDERABAD_1 = Region('ap-hyderabad-1')
 
+    AP_KUALALUMPUR_1 = Region('ap-kualalumpur-1')
+
     AP_KULAI_1 = Region('ap-kulai-1')
 
     AP_KULAI_2 = Region('ap-kulai-2')
@@ -683,6 +694,8 @@ class Regions(object):
     AP_MUMBAI_1 = Region('ap-mumbai-1')
 
     AP_OSAKA_1 = Region('ap-osaka-1')
+
+    AP_PATHUMTHANI_2 = Region('ap-pathumthani-2')
 
     AP_SEOUL_1 = Region('ap-seoul-1')
 
@@ -752,6 +765,8 @@ class Regions(object):
 
     US_ABILENE_1 = Region('us-abilene-1')
 
+    US_ABILENE_2 = Region('us-abilene-2')
+
     US_ASHBURN_1 = Region('us-ashburn-1')
 
     US_BOARDMAN_1 = Region('us-boardman-1')
@@ -763,6 +778,8 @@ class Regions(object):
     US_DALLAS_1 = Region('us-dallas-1')
 
     US_DESMOINES_1 = Region('us-desmoines-1')
+
+    US_FARGO_1 = Region('us-fargo-1')
 
     US_LENEXA_1 = Region('us-lenexa-1')
 
@@ -932,7 +949,15 @@ class Regions(object):
 
     SA_RIODEJANEIRO_1 = Region('sa-riodejaneiro-1')
 
+    SA_SAOPAULO_2 = Region('sa-saopaulo-2')
+
+    SA_CHARLIEVILLE_2 = Region('sa-charlieville-2')
+
+    SA_NASSAU_1 = Region('sa-nassau-1')
+
     SA_BELENZINHO_1 = Region('sa-belenzinho-1')
+
+    SA_BUENOSAIRES_2 = Region('sa-buenosaires-2')
 
     SA_SAOPAULO_3 = Region('sa-saopaulo-3')
 
@@ -950,6 +975,8 @@ class Regions(object):
 
     US_TUKWILA_7 = Region('us-tukwila-7')
 
+    AP_KYUSHU_1 = Region('ap-kyushu-1')
+
     AP_TOKYO_2 = Region('ap-tokyo-2')
 
     AP_OLYMPIC_2 = Region('ap-olympic-2')
@@ -966,16 +993,19 @@ class Regions(object):
     OC1_REGIONS[AF_CASABLANCA_1.get_region_id()] = AF_CASABLANCA_1
     OC1_REGIONS[AF_JOHANNESBURG_1.get_region_id()] = AF_JOHANNESBURG_1
     OC1_REGIONS[AF_NAIROBI_1.get_region_id()] = AF_NAIROBI_1
+    OC1_REGIONS[AF_SETTAT_1.get_region_id()] = AF_SETTAT_1
     OC1_REGIONS[AP_BATAM_1.get_region_id()] = AP_BATAM_1
     OC1_REGIONS[AP_CHENNAI_1.get_region_id()] = AP_CHENNAI_1
     OC1_REGIONS[AP_CHUNCHEON_1.get_region_id()] = AP_CHUNCHEON_1
     OC1_REGIONS[AP_DELHI_1.get_region_id()] = AP_DELHI_1
     OC1_REGIONS[AP_HYDERABAD_1.get_region_id()] = AP_HYDERABAD_1
+    OC1_REGIONS[AP_KUALALUMPUR_1.get_region_id()] = AP_KUALALUMPUR_1
     OC1_REGIONS[AP_KULAI_1.get_region_id()] = AP_KULAI_1
     OC1_REGIONS[AP_KULAI_2.get_region_id()] = AP_KULAI_2
     OC1_REGIONS[AP_MELBOURNE_1.get_region_id()] = AP_MELBOURNE_1
     OC1_REGIONS[AP_MUMBAI_1.get_region_id()] = AP_MUMBAI_1
     OC1_REGIONS[AP_OSAKA_1.get_region_id()] = AP_OSAKA_1
+    OC1_REGIONS[AP_PATHUMTHANI_2.get_region_id()] = AP_PATHUMTHANI_2
     OC1_REGIONS[AP_SEOUL_1.get_region_id()] = AP_SEOUL_1
     OC1_REGIONS[AP_SINGAPORE_1.get_region_id()] = AP_SINGAPORE_1
     OC1_REGIONS[AP_SINGAPORE_2.get_region_id()] = AP_SINGAPORE_2
@@ -1010,12 +1040,14 @@ class Regions(object):
     OC1_REGIONS[UK_CARDIFF_1.get_region_id()] = UK_CARDIFF_1
     OC1_REGIONS[UK_LONDON_1.get_region_id()] = UK_LONDON_1
     OC1_REGIONS[US_ABILENE_1.get_region_id()] = US_ABILENE_1
+    OC1_REGIONS[US_ABILENE_2.get_region_id()] = US_ABILENE_2
     OC1_REGIONS[US_ASHBURN_1.get_region_id()] = US_ASHBURN_1
     OC1_REGIONS[US_BOARDMAN_1.get_region_id()] = US_BOARDMAN_1
     OC1_REGIONS[US_CHICAGO_1.get_region_id()] = US_CHICAGO_1
     OC1_REGIONS[US_COLUMBUS_1.get_region_id()] = US_COLUMBUS_1
     OC1_REGIONS[US_DALLAS_1.get_region_id()] = US_DALLAS_1
     OC1_REGIONS[US_DESMOINES_1.get_region_id()] = US_DESMOINES_1
+    OC1_REGIONS[US_FARGO_1.get_region_id()] = US_FARGO_1
     OC1_REGIONS[US_LENEXA_1.get_region_id()] = US_LENEXA_1
     OC1_REGIONS[US_PHOENIX_1.get_region_id()] = US_PHOENIX_1
     OC1_REGIONS[US_QUINCY_1.get_region_id()] = US_QUINCY_1
@@ -1220,10 +1252,17 @@ class Regions(object):
     # OC52
     OC52_REGIONS = dict()
     OC52_REGIONS[SA_RIODEJANEIRO_1.get_region_id()] = SA_RIODEJANEIRO_1
+    OC52_REGIONS[SA_SAOPAULO_2.get_region_id()] = SA_SAOPAULO_2
+
+    # OC53
+    OC53_REGIONS = dict()
+    OC53_REGIONS[SA_CHARLIEVILLE_2.get_region_id()] = SA_CHARLIEVILLE_2
+    OC53_REGIONS[SA_NASSAU_1.get_region_id()] = SA_NASSAU_1
 
     # OC54
     OC54_REGIONS = dict()
     OC54_REGIONS[SA_BELENZINHO_1.get_region_id()] = SA_BELENZINHO_1
+    OC54_REGIONS[SA_BUENOSAIRES_2.get_region_id()] = SA_BUENOSAIRES_2
     OC54_REGIONS[SA_SAOPAULO_3.get_region_id()] = SA_SAOPAULO_3
 
     # OC55
@@ -1250,6 +1289,7 @@ class Regions(object):
 
     # OC64
     OC64_REGIONS = dict()
+    OC64_REGIONS[AP_KYUSHU_1.get_region_id()] = AP_KYUSHU_1
     OC64_REGIONS[AP_TOKYO_2.get_region_id()] = AP_TOKYO_2
 
     # OC88
@@ -1467,6 +1507,11 @@ class Regions(object):
         return Regions.OC52_REGIONS.values()
 
     @staticmethod
+    def get_oc53_regions():
+        # Internal use only
+        return Regions.OC53_REGIONS.values()
+
+    @staticmethod
     def get_oc54_regions():
         # Internal use only
         return Regions.OC54_REGIONS.values()
@@ -1604,6 +1649,8 @@ class Regions(object):
             region = Regions.OC51_REGIONS.get(region_id)
         if region is None:
             region = Regions.OC52_REGIONS.get(region_id)
+        if region is None:
+            region = Regions.OC53_REGIONS.get(region_id)
         if region is None:
             region = Regions.OC54_REGIONS.get(region_id)
         if region is None:
