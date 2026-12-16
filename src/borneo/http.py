@@ -336,12 +336,13 @@ class RequestUtils(object):
                             write_limiter is None):
                         write_limiter = self._get_query_rate_limiter(False)
 
-                    # Consume rate limiter units based on actual usage.
+                    # Consume rate limiter units based on actual usage, and
+                    # without computing another query batch.
                     rate_delayed_ms += RequestUtils._consume_limiter_units(
-                        read_limiter, res.get_read_units(),
+                        read_limiter, res._get_read_units(),
                         this_iteration_timeout_ms)
                     rate_delayed_ms += RequestUtils._consume_limiter_units(
-                        write_limiter, res.get_write_units(),
+                        write_limiter, res._get_write_units(),
                         this_iteration_timeout_ms)
                     res.set_rate_limit_delayed_ms(rate_delayed_ms)
                     self._request.set_rate_limit_delayed_ms(rate_delayed_ms)

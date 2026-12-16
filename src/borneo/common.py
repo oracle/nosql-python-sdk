@@ -1088,7 +1088,7 @@ class PreparedStatement(object):
 
     def __init__(self, sql_text, query_plan, query_schema,
                  proxy_statement, driver_plan, num_iterators, num_registers,
-                 external_vars, namespace, table_name, operation):
+                 external_vars, store_name, namespace, table_name, operation):
         """
         Constructs a PreparedStatement. Construction is hidden to eliminate
         application access to the underlying statement, reducing the chance of
@@ -1127,6 +1127,7 @@ class PreparedStatement(object):
         # the RuntimeControlBlock field value array, just before the query
         # starts its execution at the driver.
         self._bound_variables = None
+        self._store_name = store_name
         self._namespace = namespace
         self._table_name = table_name
         self._operation = operation
@@ -1151,8 +1152,8 @@ class PreparedStatement(object):
         return PreparedStatement(
             self._sql_text, self._query_plan, self._query_schema,
             self._proxy_statement, self._driver_query_plan, self._num_iterators,
-            self._num_registers, self._variables, self._namespace,
-            self._table_name, self._operation)
+            self._num_registers, self._variables, self._store_name,
+            self._namespace, self._table_name, self._operation)
 
     def does_writes(self):
         # if it's not SELECT, it does writes.
@@ -1198,6 +1199,10 @@ class PreparedStatement(object):
     def get_statement(self):
         # internal use to return the serialized, prepared query, opaque
         return self._proxy_statement
+
+    def get_store_name(self):
+        # Return resolved store name from prepared statement, if supplied.
+        return self._store_name
 
     def get_table_name(self):
         # Return table name from prepared statement, if any.

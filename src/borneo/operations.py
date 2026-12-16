@@ -4,7 +4,6 @@
 # Licensed under the Universal Permissive License v 1.0 as shown at
 #  https://oss.oracle.com/licenses/upl/
 #
-from abc import abstractmethod
 from datetime import datetime
 from decimal import Context, ROUND_HALF_EVEN
 from json import loads
@@ -14,8 +13,7 @@ from dateutil import tz
 
 from .common import (
     CheckValue, Consistency, Durability, FieldRange, PreparedStatement,
-    PutOption, ReplicaStats, State, SystemState, TableLimits, TableUsage,
-    TimeToLive, Version, deprecated)
+    PutOption, State, SystemState, TableLimits, TimeToLive, Version, deprecated)
 from .exception import (
     IllegalArgumentException, RequestTimeoutException)
 from .http import RateLimiter
@@ -59,6 +57,7 @@ class Request(object):
         self._rate_limit_delayed_ms = 0
         self._namespace = None
         self._topo_seq_num = -1
+        self._store_topo_seq_nums = None
 
     def add_retry_delay_ms(self, millis):
         """
@@ -433,11 +432,19 @@ class Request(object):
 
     def set_topo_seq_num(self, num):
         if self._topo_seq_num < 0:
-            self._topo_seq_num = num;
+            self._topo_seq_num = num
         return self
 
     def get_topo_seq_num(self):
         return self._topo_seq_num
+
+    def set_store_topo_seq_nums(self, topo_seq_nums):
+        if self._store_topo_seq_nums is None:
+            self._store_topo_seq_nums = topo_seq_nums
+        return self
+
+    def get_store_topo_seq_nums(self):
+        return self._store_topo_seq_nums
 
     def get_last_write_metadata(self):
         """
@@ -1726,7 +1733,7 @@ class MultiDeleteRequest(Request):
         """
         if durability is None:
             self._durability = None
-            return
+            return self
         if not isinstance(durability, Durability):
             raise IllegalArgumentException('set_durability requires an ' +
                                            'instance of Durability as parameter.')
@@ -2561,6 +2568,11 @@ class QueryRequest(Request):
     def __str__(self):
         return 'QueryRequest'
 
+    def set_execution_topology(self, topo_seq_num, store_topo_seq_nums):
+        # Replace the initial request's topology with the execution snapshot.
+        self._topo_seq_num = topo_seq_num
+        self._store_topo_seq_nums = store_topo_seq_nums
+
     def copy_internal(self):
         # Creates an internal QueryRequest out of the application-provided
         # request.
@@ -2569,6 +2581,9 @@ class QueryRequest(Request):
         internal_req.set_table_name(self.get_table_name())
         # avoid check on timeout value
         internal_req._timeout_ms = self._timeout_ms
+        # Charge shard responses to the parent query's limiters.
+        internal_req._read_rate_limiter = self._read_rate_limiter
+        internal_req._write_rate_limiter = self._write_rate_limiter
         internal_req.set_trace_level(self._trace_level)
         internal_req.set_limit(self._limit)
         internal_req.set_max_read_kb(self._max_read_kb)
@@ -2587,6 +2602,7 @@ class QueryRequest(Request):
         internal_req._batch_counter = self._batch_counter
         internal_req._driver_query_trace = self._driver_query_trace
         internal_req._topo_seq_num = self._topo_seq_num
+        internal_req._store_topo_seq_nums = self._store_topo_seq_nums
         internal_req._in_test_mode = self._in_test_mode
         return internal_req
 
@@ -2645,7 +2661,7 @@ class QueryRequest(Request):
         return self
 
     def get_virtual_scan(self):
-        self._virtual_scan
+        return self._virtual_scan
 
     def get_table_name(self):
         if self._prepared_statement is None:
@@ -4399,7 +4415,6 @@ class AddReplicaRequest(Request):
     @staticmethod
     def create_serializer(serial_version):
         return borneo.nson.AddReplicaRequestSerializer()
-        pass
 
 class DropReplicaRequest(Request):
     """
@@ -4540,7 +4555,6 @@ class DropReplicaRequest(Request):
     @staticmethod
     def create_serializer(serial_version):
         return borneo.nson.DropReplicaRequestSerializer()
-        pass
 
 class ReplicaStatsRequest(Request):
     """
@@ -4625,7 +4639,7 @@ class ReplicaStatsRequest(Request):
     def set_start_time_str(self, start_time):
         """
         Sets the start time to use for the request from an ISO 8601 formatted
-        string. If timzone is not specified UTC is used.
+        string. If timezone is not specified UTC is used.
 
         :param start_time the start_time
         :type start_time: str
@@ -4745,7 +4759,6 @@ class ReplicaStatsRequest(Request):
     @staticmethod
     def create_serializer(serial_version):
         return borneo.nson.ReplicaStatsRequestSerializer()
-        pass
 
 class Result(object):
     """
@@ -4765,6 +4778,7 @@ class Result(object):
         self._write_kb = 0
         self._write_units = 0
         self._topology_info = None
+        self._store_topologies = None
         self._server_serial_version = 0
 
     def get_rate_limit_delayed_ms(self):
@@ -4781,7 +4795,7 @@ class Result(object):
 
     def get_read_units(self):
         # Internal use only.
-        return self._read_units
+        return self._get_read_units()
 
     def get_retry_stats(self):
         """
@@ -4795,9 +4809,12 @@ class Result(object):
     def get_topology_info(self):
         return self._topology_info
 
+    def get_store_topologies(self):
+        return self._store_topologies
+
     def get_write_units(self):
         # Internal use only.
-        return self._write_kb
+        return self._get_write_units()
 
     def set_rate_limit_delayed_ms(self, delay_ms):
         """
@@ -4831,6 +4848,9 @@ class Result(object):
     def set_topology_info_object(self, info):
         self._topology_info = info
 
+    def set_store_topologies(self, store_topologies):
+        self._store_topologies = store_topologies
+
     def set_write_kb(self, write_kb):
         self._write_kb = write_kb
         return self
@@ -4843,7 +4863,13 @@ class Result(object):
     def _get_read_kb(self):
         return self._read_kb
 
+    def _get_read_units(self):
+        return self._read_units
+
     def _get_write_kb(self):
+        return self._write_kb
+
+    def _get_write_units(self):
         return self._write_kb
 
     def _get_server_serial_version(self):
@@ -5820,18 +5846,6 @@ class QueryResult(Result):
         driver = self._request.get_driver()
         driver.compute(self)
         self._is_computed = True
-        # If the original request specified rate limiting, apply the used
-        # read/write units to the limiter(s) here.
-        if self._request is not None:
-            read_limiter = self._request.get_read_rate_limiter()
-            if read_limiter is not None:
-                print(self.get_read_units())
-                read_limiter.consume_units_unconditionally(
-                    self.get_read_units())
-            write_limiter = self._request.get_write_rate_limiter()
-            if write_limiter is not None:
-                write_limiter.consume_units_unconditionally(
-                    self.get_write_units())
 
 
 class QueryIterableResult(Result):
